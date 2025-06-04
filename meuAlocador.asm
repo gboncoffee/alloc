@@ -36,19 +36,23 @@ brk: .quad 0
 iniciaAlocador:
 	enter_function
 
+	# Get current brk.
 	mov $SYS_BRK, %rax
 	xor %rdi, %rdi
 	syscall
 
+	# Save original brk and init pointers.
 	mov %rax, freed
 	mov %rax, firstBlock
 	movq $0, used
 
+	# Allocate a bunch of memory.
 	mov $SYS_BRK, %rax
 	mov $4112, %rdi
 	syscall
 	mov %rax, brk
 
+	# Init first free block.
 	mov freed, %rax
 	movq $0, (%rax)
 	movq $512, 8(%rax)
@@ -59,6 +63,7 @@ iniciaAlocador:
 finalizaAlocador:
 	enter_function
 
+	# Restore original program break.
 	mov $SYS_BRK, %rax
 	mov firstBlock, %rdi
 	syscall
@@ -69,57 +74,69 @@ finalizaAlocador:
 alocaMem:
 	enter_function
 
+	# Get the amount in quadwords.
 	mov %rdi, %rdx
+	add $7, %rdx
+	shr $3, %rdx
+
+	# Find a usable block and alloc it.
 	mov freed, %rdi
 	lea freed, %rsi
-	call searchBlock
+	call searchBlockAndAlloc
 
 	leave_function_stackless
 
-# block* searchBlock(block* this, block* prev, long n)
-searchBlock:
+# block* searchBlockAndAlloc(block* this, block* prev, long n)
+searchBlockAndAlloc:
 	enter_function
 
+	# If the block suits, use it.
 	mov 8(%rdi), %rax
 	cmp %rdx, %rax
 	jl .try_next_block
 
 	call alloc
-	leave_function_stackless
 
+	leave_function_stackless
 .try_next_block:
+	# If the block is the last, creates a new one in the end.
 	mov (%rdi), %rax
 	test %rax, %rax
 	jnz .use_next_block
 
 	mov %rdx, %rdi
-	call createBlock
-	leave_function_stackless
+	call createBlockAtEnd
 
+	leave_function_stackless
 .use_next_block:
 	mov %rax, %rdi
 	call searchBlock
+
 	leave_function_stackless
 
 # block* alloc(block* this, block* prev, long n)
 alloc:
 	enter_function
 
-	sub $16, %rsp
-	mov %rbx, -8(%rbp)
+	# Check if needs to create a new block or the entirety will be alloced.
+	mov %rdx, %rcx
+	add $3, %rcx
+	mov 8(%rdi), %r8
+	cmp %r8, %rcx
+	jl .after_new_block
 
-	mov %rdi, %rbx
+	# Get the pointer to the new block.
+	shl $3, %r8
+	add %rdx, %r8
+	sub $8, %r8
 
-	mov (%rdi), %rax
-	mov %rax, (%rsi)
+	# TODO.
 
-	mov $used, %rsi
+	mov (%rdi), %r9
+	mov %r9, (%r8)
+	mov %rdx
+.after_new_block:
 	call searchPrev
-	mov (%rax), %rdx
-	mov %rdx, (%rbx)
-	mov %rbx, (%rax)
-
-	mov -8(%rbp), %rbx
 
 	leave_function
 
@@ -127,6 +144,7 @@ alloc:
 searchPrev:
 	enter_function
 
+	# Recursive search.
 	mov (%rsi), %rax
 	test %rax, %rax
 	jnz .not_null
@@ -145,39 +163,40 @@ searchPrev:
 
 	leave_function_stackless
 
-# block* createBlock(long n)
-createBlock:
+# block* createBlockAtEnd(long n)
+createBlockAtEnd:
 	enter_function
 
+	# Save old %rbx.
 	push %rbx
 	push %r12
 
+	# Save n in %rbx.
 	mov %rdi, %rbx
 
-	mov $used, %rdi
+	# Get the last used block to update it. Save it in %r12.
+	lea used, %rdi
 	call getLastBlock
-	mov 8(%rax), %rsi
 	mov %rax, %r12
 
-	mov %rbx, %rdx
-	sub %rsi, %rdx
-	cmp $0, %rdx
-	jge .after_brk
-	mov %rdx, %rdi
-	shl $3, %rdi
-	mov $SYS_BRK, %rax
-	syscall
-	mov %rax, brk
-.after_brk:
-	mov 8(%rax), %rsi
-	mov %rax, %rdi
-	shl $3, %rsi
-	add %rdi, %rsi
-	mov %rsi, (%rax)
-	mov %rbx, 8(%rsi)
-	mov $0, (%rsi)
-	mov %rsi, %rax
+	# Update the pointer.
+	mov brk, %rax
+	mov %rax, (%r12)
 
+	# Alloc n+2 more words.
+	mov $SYS_BRK, %rax
+	mov %rbx, %rdi
+	shl $3, %rdi
+	add $16, %rdi
+	syscall
+
+	# Properly set the block.
+	mov %rax, brk
+	mov %rax, (%r12)
+	mov $0, (%rax)
+	mov %rbx, 8(%rax)
+
+	# Restore %rbx and %r12.
 	pop %r12
 	pop %rbx
 
@@ -194,4 +213,10 @@ getLastBlock:
 .next:
 	mov (%rdi), %rdi
 	call getLastBLock
+	leave_function_stackless
+
+# int liberaMem(void* bloco);
+liberaMem:
+	enter_function
+
 	leave_function_stackless
