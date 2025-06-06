@@ -5,4 +5,4 @@ exemplo.o: exemplo.c meuAlocador.h
 	gcc -o $@ -no-pie -c $<
 
 meuAlocador.o: meuAlocador.asm
-	as -o $@ $^
+	as -g -o $@ $^

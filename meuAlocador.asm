@@ -47,8 +47,9 @@ iniciaAlocador:
 	movq $0, used
 
 	# Allocate a bunch of memory.
+	mov %rax, %rdi
+	add $4112, %rdi
 	mov $SYS_BRK, %rax
-	mov $4112, %rdi
 	syscall
 	mov %rax, brk
 
@@ -214,12 +215,13 @@ createBlockAtEnd:
 	mov %rbx, %rdi
 	shl $3, %rdi
 	add $16, %rdi
+	add brk, %rdi
 	syscall
 
 	# Properly set the block.
 	mov %rax, brk
 	mov %rax, (%r12)
-	mov $0, (%rax)
+	movq $0, (%rax)
 	mov %rbx, 8(%rax)
 
 	# Restore %rbx and %r12.
@@ -239,7 +241,7 @@ getLastBlock:
 	leave_function_stackless
 .next:
 	mov %rcx, %rdi
-	call getLastBLock
+	call getLastBlock
 	leave_function_stackless
 
 # int liberaMem(void* bloco);
@@ -314,6 +316,81 @@ liberaMem:
 .after_merge_next:
 
 	# Restore %rbx.
-	mov -8(%rpb), %rbx
+	mov -8(%rbp), %rbx
 
+	leave_function
+
+# void imprimeMapa(void);
+imprimeMapa:
+	enter_function
+
+	mov used, %rdi
+	mov freed, %rsi
+	call imprimeMapaRec
+
+	leave_function_stackless
+
+# void imprimeMapaRec(block* used, block* freed);
+imprimeMapaRec:
+	enter_function
+
+	# Both are only equal when null.
+	cmp %rdi, %rsi
+	je .end
+
+	# Well use %rbx to save the counter, %r12 to save the condition, %r13
+	# and %r14 the args.
+	push %rbx
+	push %r12
+	push %r13
+	push %r14
+
+	mov %rdi, %r13
+	mov %rsi, %r14
+
+	mov $'#', %rdi
+	call putchar
+	mov $'#', %rdi
+	call putchar
+
+	test %r13, %r13
+	setz %al
+
+	cmp %r13, %r14
+	setl %r12b
+	or %al, %r12b
+	test %r12b, %r12b
+	jnz .r14
+	mov 8(%r13), %rcx
+	jmp .loop
+.r14:
+	mov 8(%r14), %rcx
+.loop:
+	mov %rcx, %rbx
+	mov $'+', %rdi
+	mov $'-', %rax
+	test %r12b, %r12b
+	cmovnz %rax, %rdi
+	call putchar
+	mov %rbx, %rcx
+	loop .loop
+
+	# Recurse.
+	mov %r13, %rdi
+	mov %r14, %rsi
+	test %r12b, %r12b
+	jnz .r14_rec
+	mov (%r13), %rdi
+	jmp .call_rec
+.r14_rec:
+	mov (%r14), %rsi
+.call_rec:
+	call imprimeMapaRec
+
+	pop %r14
+	pop %r13
+	pop %r12
+	pop %rbx
+
+.end:
 	leave_function
