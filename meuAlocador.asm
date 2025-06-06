@@ -110,13 +110,18 @@ searchBlockAndAlloc:
 	leave_function_stackless
 .use_next_block:
 	mov %rax, %rdi
-	call searchBlock
+	call searchBlockAndAlloc
 
 	leave_function_stackless
 
 # block* alloc(block* this, block* prev, long n)
 alloc:
 	enter_function
+
+	# Save %rbx because well save this on it.
+	sub $16, %rsp
+	mov %rbx, -8(%rbp)
+	mov %rdi, %rbx
 
 	# Check if needs to create a new block or the entirety will be alloced.
 	mov %rdx, %rcx
@@ -126,17 +131,37 @@ alloc:
 	jl .after_new_block
 
 	# Get the pointer to the new block.
-	shl $3, %r8
-	add %rdx, %r8
-	sub $8, %r8
+	shl $3, %r9
+	add %rdx, %r9
+	sub $8, %r9
 
-	# TODO.
+	# Add the pointer in the new block.
+	mov (%rdi), %r10
+	mov %r10, (%r9)
 
-	mov (%rdi), %r9
-	mov %r9, (%r8)
-	mov %rdx
+	# Add the size in the new block.
+	mov %rdx, %rcx
+	sub %r8, %rcx
+	mov %rcx, 8(%r9)
+
+	# Update the size in the alloced block.
+	mov %rdx, 8(%rdi)
+
+	# Update the pointer in the previous block.
+	mov %r9, 8(%rsi)
+
 .after_new_block:
+	lea used, %rsi
 	call searchPrev
+
+	# Update pointers
+	mov (%rax), %rcx
+	mov %rcx, (%rbx)
+	mov %rbx, (%rax)
+	mov %rbx, %rax
+
+	# Restore %rbx.
+	mov -8(%rbp), %rbx
 
 	leave_function
 
@@ -144,22 +169,23 @@ alloc:
 searchPrev:
 	enter_function
 
-	# Recursive search.
-	mov (%rsi), %rax
-	test %rax, %rax
-	jnz .not_null
-	mov %rsi, %rax
-	leave_function_stackless
+	# If tree->next null, return tree.
+	mov (%rsi), %rcx
+	test %rcx, %rcx
+	jz .return_tree
 
-.not_null:
-	cmp %rdi, %rax
-	jl .test_next
-	mov %rsi, %rax
-	leave_function_stackless
+	# If tree->next > this, return tree.
+	cmp %rdi, %rcx
+	jg .return_tree
 
-.test_next:
-	mov %rax, %rsi
+	# Recurse.
+	mov %rcx, %rsi
 	call searchPrev
+
+	leave_function_stackless
+
+.return_tree:
+	mov %rsi, %rax
 
 	leave_function_stackless
 
@@ -206,12 +232,13 @@ createBlockAtEnd:
 getLastBlock:
 	enter_function
 
-	test %rdi, %rdi
+	mov (%rdi), %rcx
+	test %rcx, %rcx
 	jnz .next
 	mov %rdi, %rax
 	leave_function_stackless
 .next:
-	mov (%rdi), %rdi
+	mov %rcx, %rdi
 	call getLastBLock
 	leave_function_stackless
 
@@ -219,4 +246,74 @@ getLastBlock:
 liberaMem:
 	enter_function
 
-	leave_function_stackless
+	# Save %rbx as well save the block in it.
+	sub $16, %rsp
+	mov %rbx, -8(%rbp)
+
+	# Get the true pointer, saving in %rbx.
+	sub $16, %rdi
+	mov %rdi, %rbx
+
+	lea used, %rsi
+	call searchPrev
+
+	# Update pointer on used list.
+	mov (%rbx), %rcx
+	mov %rcx, (%rax)
+
+	mov %rbx, %rdi
+	lea freed, %rsi
+	call searchPrev
+
+	# Update pointers on freed list.
+	mov (%rax), %rcx
+	mov %rcx, (%rbx)
+	mov %rbx, (%rax)
+
+	# From this point on I just gave up everything.
+
+	# Hack to avoid merging the first "block".
+	cmp $used, %rax
+	je .after_merge_prev_this
+
+	# Check if need to merge prev with this.
+	mov 8(%rax), %rcx
+	shl $3, %rcx
+	add $16, %rcx
+	cmp %rcx, %rbx
+	jne .after_merge_prev_this
+
+	# Merge em.
+	mov 8(%rbx), %rcx
+	add 8(%rax), %rcx
+	add $2, %rcx
+	mov %rcx, 8(%rax)
+	mov (%rbx), %rcx
+	mov %rcx, (%rax)
+
+	# Makes so "this" is actually "prev" as "this" does not exist anymore.
+	mov %rax, %rbx
+
+.after_merge_prev_this:
+
+	# Check if need to merge this with the next.
+	mov 8(%rbx), %rcx
+	shl $3, %rcx
+	add $16, %rcx
+	cmp (%rbx), %rcx
+	jne .after_merge_next
+
+	# Merge em.
+	mov 8(%rcx), %r8
+	add 8(%rbx), %r8
+	add $2, %r8
+	mov %r8, 8(%rbx)
+	mov (%rcx), %rcx
+	mov %rcx, (%rbx)
+
+.after_merge_next:
+
+	# Restore %rbx.
+	mov -8(%rpb), %rbx
+
+	leave_function
