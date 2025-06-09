@@ -6,3 +6,6 @@ exemplo.o: exemplo.c meuAlocador.h
 
 meuAlocador.o: meuAlocador.asm
 	as -g -o $@ $^
+
+clean:
+	rm exemplo exemplo.o meuAlocador.o
