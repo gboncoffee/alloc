@@ -107,6 +107,7 @@ searchBlockAndAlloc:
 
 	leave_function
 .use_next_block:
+	mov %rdi, %rsi
 	mov %rax, %rdi
 	call searchBlockAndAlloc
 
@@ -126,7 +127,7 @@ alloc:
 	add $3, %rcx
 	mov 8(%rdi), %r8
 	cmp %rcx, %r8
-	jle .after_new_block
+	jle .dont_create_new_block
 
 	# Get the pointer to the new block.
 	mov %rdx, %r9
@@ -149,6 +150,12 @@ alloc:
 
 	# Update the pointer in the previous block.
 	mov %r9, (%rsi)
+
+	jmp .after_new_block
+
+.dont_create_new_block:
+	mov (%rdi), %rax
+	mov %rax, (%rsi)
 
 .after_new_block:
 	lea used, %rsi
@@ -219,7 +226,7 @@ createBlockAtEnd:
 
 	# Properly set the block.
 	mov %rax, brk
-	mov %rax, (%r12)
+	mov (%r12), %rax
 	movq $0, (%rax)
 	mov %rbx, 8(%rax)
 
@@ -363,6 +370,9 @@ imprimeMapaRec:
 	cmp %r13, %r14
 	setl %r12b
 	or %al, %r12b
+	test %r14, %r14
+	setnz %al
+	and %al, %r12b
 	test %r12b, %r12b
 	jnz .r14
 	mov 8(%r13), %rcx

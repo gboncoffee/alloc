@@ -1,8 +1,8 @@
 avalia: avalia.o meuAlocador.o
-	gcc -o $@ -no-pie $^
+	gcc -g -o $@ -no-pie $^
 
 avalia.o: avalia.c meuAlocador.h
-	gcc -o $@ -no-pie -c $<
+	gcc -g -o $@ -no-pie -c $<
 
 meuAlocador.o: meuAlocador.asm
 	as -g -o $@ $^
