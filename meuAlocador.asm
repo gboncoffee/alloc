@@ -11,11 +11,6 @@
 	ret
 .endm
 
-.macro leave_function_stackless
-	pop %rbp
-	ret
-.endm
-
 .set SYS_BRK, 12
 
 .section .data
@@ -48,7 +43,7 @@ iniciaAlocador:
 
 	# Allocate a bunch of memory.
 	mov %rax, %rdi
-	add $4112, %rdi
+	add $96, %rdi
 	mov $SYS_BRK, %rax
 	syscall
 	mov %rax, brk
@@ -56,9 +51,9 @@ iniciaAlocador:
 	# Init first free block.
 	mov freed, %rax
 	movq $0, (%rax)
-	movq $512, 8(%rax)
+	movq $10, 8(%rax)
 
-	leave_function_stackless
+	leave_function
 
 # void finalizaAlocador()
 finalizaAlocador:
@@ -69,7 +64,7 @@ finalizaAlocador:
 	mov firstBlock, %rdi
 	syscall
 
-	leave_function_stackless
+	leave_function
 
 # void* alocaMem(int num_bytes)
 alocaMem:
@@ -85,7 +80,9 @@ alocaMem:
 	lea freed, %rsi
 	call searchBlockAndAlloc
 
-	leave_function_stackless
+	add $16, %rax
+
+	leave_function
 
 # block* searchBlockAndAlloc(block* this, block* prev, long n)
 searchBlockAndAlloc:
@@ -98,7 +95,7 @@ searchBlockAndAlloc:
 
 	call alloc
 
-	leave_function_stackless
+	leave_function
 .try_next_block:
 	# If the block is the last, creates a new one in the end.
 	mov (%rdi), %rax
@@ -108,12 +105,12 @@ searchBlockAndAlloc:
 	mov %rdx, %rdi
 	call createBlockAtEnd
 
-	leave_function_stackless
+	leave_function
 .use_next_block:
 	mov %rax, %rdi
 	call searchBlockAndAlloc
 
-	leave_function_stackless
+	leave_function
 
 # block* alloc(block* this, block* prev, long n)
 alloc:
@@ -128,13 +125,14 @@ alloc:
 	mov %rdx, %rcx
 	add $3, %rcx
 	mov 8(%rdi), %r8
-	cmp %r8, %rcx
-	jl .after_new_block
+	cmp %rcx, %r8
+	jle .after_new_block
 
 	# Get the pointer to the new block.
+	mov %rdx, %r9
 	shl $3, %r9
-	add %rdx, %r9
-	sub $8, %r9
+	add %rdi, %r9
+	add $16, %r9
 
 	# Add the pointer in the new block.
 	mov (%rdi), %r10
@@ -142,14 +140,15 @@ alloc:
 
 	# Add the size in the new block.
 	mov %rdx, %rcx
-	sub %r8, %rcx
-	mov %rcx, 8(%r9)
+	sub %rcx, %r8
+	sub $2, %r8
+	mov %r8, 8(%r9)
 
 	# Update the size in the alloced block.
 	mov %rdx, 8(%rdi)
 
 	# Update the pointer in the previous block.
-	mov %r9, 8(%rsi)
+	mov %r9, (%rsi)
 
 .after_new_block:
 	lea used, %rsi
@@ -177,18 +176,18 @@ searchPrev:
 
 	# If tree->next > this, return tree.
 	cmp %rdi, %rcx
-	jg .return_tree
+	jge .return_tree
 
 	# Recurse.
 	mov %rcx, %rsi
 	call searchPrev
 
-	leave_function_stackless
+	leave_function
 
 .return_tree:
 	mov %rsi, %rax
 
-	leave_function_stackless
+	leave_function
 
 # block* createBlockAtEnd(long n)
 createBlockAtEnd:
@@ -238,11 +237,11 @@ getLastBlock:
 	test %rcx, %rcx
 	jnz .next
 	mov %rdi, %rax
-	leave_function_stackless
+	leave_function
 .next:
 	mov %rcx, %rdi
 	call getLastBlock
-	leave_function_stackless
+	leave_function
 
 # int liberaMem(void* bloco);
 liberaMem:
@@ -275,13 +274,14 @@ liberaMem:
 	# From this point on I just gave up everything.
 
 	# Hack to avoid merging the first "block".
-	cmp $used, %rax
+	cmp $freed, %rax
 	je .after_merge_prev_this
 
 	# Check if need to merge prev with this.
 	mov 8(%rax), %rcx
 	shl $3, %rcx
 	add $16, %rcx
+	add %rax, %rcx
 	cmp %rcx, %rbx
 	jne .after_merge_prev_this
 
@@ -302,6 +302,7 @@ liberaMem:
 	mov 8(%rbx), %rcx
 	shl $3, %rcx
 	add $16, %rcx
+	add %rbx, %rcx
 	cmp (%rbx), %rcx
 	jne .after_merge_next
 
@@ -328,7 +329,10 @@ imprimeMapa:
 	mov freed, %rsi
 	call imprimeMapaRec
 
-	leave_function_stackless
+	mov $0x0a, %rdi
+	call putchar
+
+	leave_function
 
 # void imprimeMapaRec(block* used, block* freed);
 imprimeMapaRec:
