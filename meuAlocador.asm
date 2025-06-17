@@ -88,6 +88,15 @@ alocaMem:
 searchBlockAndAlloc:
 	enter_function
 
+	# If the block is null, theres no freed block.
+	test %rdi, %rdi
+	jnz .not_null
+	mov %rdx, %rdi
+	call createBlockAtEnd
+
+	leave_function
+.not_null:
+
 	# If the block suits, use it.
 	mov 8(%rdi), %rax
 	cmp %rdx, %rax

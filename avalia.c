@@ -25,9 +25,9 @@ int main (long int argc, char** argv) {
   // 2) Espero ver quatro segmentos alternando
   //    ocupados e livres
 
-  b=(void *) alocaMem(5);
+  a=(void *) alocaMem(5);
   imprimeMapa();
-  d=(void *) alocaMem(9);
+  c=(void *) alocaMem(9);
   imprimeMapa();
   // 3) Deduzam
 
